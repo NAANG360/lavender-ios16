@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://naang360.github.io/lavender-ios16/sitemap.xml
