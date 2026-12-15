@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lucid-iOS — iOS 16.7.16 (XNU 8796) on Redmi Note 7</title>
+  <meta name="description" content="Lucid-iOS: Native XNU 8796 / Darwin 22 and iOS 16.7.16 userland port running on Xiaomi Redmi Note 7 / 7S (lavender, Qualcomm SDM660)." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #05050a;
+      --surface: rgba(16, 16, 28, 0.62);
+      --surface-strong: rgba(20, 20, 36, 0.85);
+      --border: rgba(139, 92, 246, 0.22);
+      --border-hover: rgba(168, 85, 247, 0.6);
+      --violet: #8b5cf6;
+      --violet-bright: #a855f7;
+      --blue: #3b82f6;
+      --cyan: #38bdf8;
+      --green: #34d399;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --dim: #64748b;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; background: var(--bg); color: var(--text); font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    body { overflow-x: hidden; background: var(--bg); line-height: 1.6; }
+
+    #bg-canvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+    .grid-overlay {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background-image:
+        linear-gradient(rgba(139, 92, 246, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(59, 130, 246, 0.04) 1px, transparent 1px);
+      background-size: 56px 56px;
+      mask-image: radial-gradient(ellipse 80% 60% at 50% 15%, #000 30%, transparent 100%);
+    }
+
+    .wrap { position: relative; z-index: 2; max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+
+    nav {
+      position: sticky; top: 0; z-index: 50;
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      background: rgba(5, 5, 10, 0.72);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .nav-inner {
+      max-width: 1200px; margin: 0 auto; padding: 14px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--text); }
+    .brand-orb {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--violet), var(--blue));
+      box-shadow: 0 0 24px rgba(139, 92, 246, 0.55);
+      display: grid; place-items: center; font-weight: 800; font-size: 16px;
+    }
+    .brand-text { font-weight: 800; font-size: 18px; letter-spacing: -0.03em; }
+    .brand-text span {
+      background: linear-gradient(90deg, #c4b5fd, #60a5fa);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .nav-links { display: flex; align-items: center; gap: 24px; }
+    .nav-links a { color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 500; transition: color .2s; }
+    .nav-links a:hover { color: var(--text); }
+    .nav-cta {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      text-decoration: none; color: #fff;
+      background: linear-gradient(135deg, rgba(139,92,246,0.9), rgba(59,130,246,0.9));
+      border: 1px solid rgba(255,255,255,0.18);
+      box-shadow: 0 0 24px rgba(139, 92, 246, 0.35);
+      transition: transform .2s, box-shadow .2s;
+    }
+    .nav-cta:hover { transform: translateY(-1px); box-shadow: 0 0 32px rgba(139, 92, 246, 0.6); }
+
+    .hero {
+      padding: 72px 0 64px;
+      display: grid; grid-template-columns: 1.12fr 0.88fr; gap: 48px; align-items: center;
+    }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: rgba(139, 92, 246, 0.12);
+      border: 1px solid rgba(139, 92, 246, 0.35);
+      color: #ddd6fe; letter-spacing: 0.01em;
+    }
+    .pill.live {
+      background: rgba(52, 211, 153, 0.1);
+      border-color: rgba(52, 211, 153, 0.35);
+      color: #a7f3d0;
+    }
+    .dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--green);
+      box-shadow: 0 0 10px var(--green); animation: pulse 2s infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(1.3); } }
+
+    h1 {
+      font-size: clamp(40px, 5.5vw, 68px);
+      font-weight: 900; line-height: 1.03; letter-spacing: -0.045em;
+      margin-bottom: 20px;
+    }
+    .grad-text {
+      background: linear-gradient(110deg, #ffffff 10%, #c4b5fd 45%, #60a5fa 75%, #a855f7 100%);
+      background-size: 200% auto;
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      animation: shimmer 7s linear infinite;
+    }
+    @keyframes shimmer { to { background-position: 200% center; } }
+
+    .hero-sub { font-size: 17px; color: var(--muted); max-width: 560px; margin-bottom: 30px; }
+    .hero-sub strong { color: var(--text); font-weight: 600; }
+
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 36px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 10px;
+      padding: 13px 22px; border-radius: 14px; font-size: 14px; font-weight: 600;
+      text-decoration: none; cursor: pointer; border: none; transition: all .22s ease;
+    }
+    .btn-primary {
+      color: #fff;
+      background: linear-gradient(135deg, var(--violet), var(--blue));
+      box-shadow: 0 8px 30px rgba(139, 92, 246, 0.4), inset 0 1px 0 rgba(255,255,255,0.25);
+    }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 38px rgba(139, 92, 246, 0.6); }
+    .btn-glass {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(12px);
+    }
+    .btn-glass:hover { background: rgba(139, 92, 246, 0.14); border-color: var(--border-hover); transform: translateY(-2px); }
+
+    .telemetry { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .stat-box {
+      padding: 14px 16px; border-radius: 16px;
+      background: var(--surface); border: 1px solid rgba(255, 255, 255, 0.07);
+      backdrop-filter: blur(16px);
+    }
+    .stat-val { font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 700; color: #fff; }
+    .stat-lbl { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); margin-top: 2px; }
+
+    .phone-stage { display: flex; flex-direction: column; align-items: center; perspective: 1200px; }
+    .phone-tabs {
+      display: inline-flex; gap: 6px; padding: 5px; border-radius: 999px;
+      background: rgba(15, 15, 26, 0.85); border: 1px solid rgba(255,255,255,0.1);
+      margin-bottom: 18px; backdrop-filter: blur(16px);
+    }
+    .phone-tab {
+      padding: 6px 14px; border-radius: 999px; border: none; background: transparent;
+      color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; transition: all .2s;
+    }
+    .phone-tab.active {
+      background: linear-gradient(135deg, var(--violet), var(--blue));
+      color: #fff; box-shadow: 0 4px 16px rgba(139, 92, 246, 0.45);
+    }
+
+    .phone-frame {
+      width: 318px; height: 632px; border-radius: 44px; padding: 11px;
+      background: linear-gradient(155deg, #27273f 0%, #0d0d18 45%, #1e1b4b 100%);
+      box-shadow:
+        0 35px 80px rgba(0, 0, 0, 0.75),
+        0 0 60px rgba(139, 92, 246, 0.25),
+        inset 0 0 0 1.5px rgba(255, 255, 255, 0.16);
+      transition: transform 0.18s ease-out;
+      transform-style: preserve-3d;
+      position: relative;
+    }
+    .phone-screen {
+      width: 100%; height: 100%; border-radius: 34px; overflow: hidden;
+      position: relative; background: #070712; display: flex; flex-direction: column;
+    }
+    .phone-wallpaper {
+      position: absolute; inset: 0;
+      background:
+        radial-gradient(circle at 20% 20%, rgba(139, 92, 246, 0.75), transparent 52%),
+        radial-gradient(circle at 82% 28%, rgba(59, 130, 246, 0.65), transparent 48%),
+        radial-gradient(circle at 50% 85%, rgba(168, 85, 247, 0.55), transparent 55%),
+        linear-gradient(180deg, #070716 0%, #0f0a24 55%, #050510 100%);
+      filter: saturate(135%);
+    }
+    .waterdrop {
+      position: absolute; top: 8px; left: 50%; transform: translateX(-50%);
+      width: 24px; height: 24px; border-radius: 50%; background: #030307;
+      box-shadow: inset 0 0 0 2px rgba(255,255,255,0.08);
+      z-index: 10; display: grid; place-items: center;
+    }
+    .waterdrop::after {
+      content: ""; width: 8px; height: 8px; border-radius: 50%;
+      background: radial-gradient(circle, #312e81 0%, #020617 75%);
+    }
+    .ios-statusbar {
+      position: relative; z-index: 9;
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 20px 6px; font-size: 11px; font-weight: 700; color: #fff;
+    }
+    .status-icons { display: flex; align-items: center; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 10px; }
+
+    .screen-view { position: relative; z-index: 5; flex: 1; padding: 12px 16px 14px; display: none; flex-direction: column; }
+    .screen-view.active { display: flex; }
+
+    .ios-clock { text-align: center; margin: 10px 0 14px; }
+    .ios-clock .date { font-size: 11px; font-weight: 600; color: rgba(255,255,255,0.8); }
+    .ios-clock .time { font-size: 46px; font-weight: 800; letter-spacing: -0.04em; line-height: 1.05; text-shadow: 0 6px 24px rgba(0,0,0,0.45); }
+
+    .glass-widget {
+      border-radius: 20px; padding: 12px 14px; margin-bottom: 12px;
+      background: rgba(15, 15, 30, 0.52); border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(18px);
+    }
+    .gw-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .gw-title { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #c4b5fd; }
+    .gw-badge { font-size: 10px; font-family: 'JetBrains Mono', monospace; color: var(--green); }
+    .gw-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .gw-kv { background: rgba(255,255,255,0.06); border-radius: 10px; padding: 7px 9px; }
+    .gw-k { font-size: 9px; color: rgba(255,255,255,0.6); text-transform: uppercase; }
+    .gw-v { font-size: 12px; font-weight: 700; font-family: 'JetBrains Mono', monospace; color: #fff; }
+
+    .app-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 10px; margin-top: 6px; }
+    .app-item { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    .app-icon {
+      width: 50px; height: 50px; border-radius: 13px; display: grid; place-items: center;
+      font-size: 19px; font-weight: 800; color: #fff;
+      box-shadow: 0 8px 18px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.3);
+      transition: transform .2s;
+    }
+    .app-item:hover .app-icon { transform: scale(1.08); }
+    .app-name { font-size: 10px; color: rgba(255,255,255,0.88); font-weight: 500; }
+
+    .ios-dock {
+      margin-top: auto; padding: 10px 12px; border-radius: 24px;
+      background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(20px); display: flex; justify-content: space-between; align-items: center;
+    }
+    .dock-ic { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; font-size: 18px; color: #fff; font-weight: 700; }
+    .home-bar { width: 108px; height: 4px; border-radius: 99px; background: rgba(255,255,255,0.8); margin: 8px auto 0; }
+
+    .console-box {
+      flex: 1; background: rgba(4, 4, 10, 0.92); border-radius: 18px;
+      border: 1px solid rgba(139, 92, 246, 0.35);
+      padding: 12px; font-family: 'JetBrains Mono', monospace; font-size: 10.2px;
+      line-height: 1.5; overflow-y: auto; color: #cbd5e1;
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .log-ok { color: #34d399; }
+    .log-hi { color: #c4b5fd; font-weight: 600; }
+    .log-blue { color: #60a5fa; }
+    .log-dim { color: #64748b; }
+    .console-ctrl { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+    .mini-btn {
+      padding: 6px 12px; border-radius: 10px; border: 1px solid rgba(139,92,246,0.45);
+      background: rgba(139,92,246,0.18); color: #e9d5ff; font-size: 11px; font-weight: 600;
+      cursor: pointer; font-family: 'JetBrains Mono', monospace;
+    }
+    .mini-btn:hover { background: rgba(139,92,246,0.35); }
+
+    .hw-list { display: flex; flex-direction: column; gap: 9px; margin-top: 6px; }
+    .hw-row {
+      padding: 10px 12px; border-radius: 14px;
+      background: rgba(10, 10, 22, 0.78); border: 1px solid rgba(255,255,255,0.1);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .hw-row .l { font-size: 11px; color: var(--muted); }
+    .hw-row .r { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #fff; font-weight: 600; }
+
+    section { padding: 64px 0; }
+    .sec-head { margin-bottom: 32px; }
+    .sec-kicker {
+      font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.14em; color: var(--violet-bright); margin-bottom: 8px;
+    }
+    .sec-title { font-size: clamp(26px, 3.6vw, 40px); font-weight: 800; letter-spacing: -0.03em; }
+    .sec-desc { color: var(--muted); max-width: 660px; margin-top: 8px; font-size: 15px; }
+
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+    .f-btn {
+      padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1);
+      color: var(--muted); cursor: pointer; transition: all .2s;
+    }
+    .f-btn.active, .f-btn:hover { background: rgba(139,92,246,0.2); border-color: var(--violet); color: #fff; }
+
+    .bento { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+    .card {
+      position: relative; padding: 22px; border-radius: 22px;
+      background: var(--surface); border: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(18px);
+      transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease;
+    }
+    .card:hover {
+      transform: translateY(-4px); border-color: var(--border-hover);
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.5), 0 0 30px rgba(139, 92, 246, 0.18);
+    }
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
+    .card-ic {
+      width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+      font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 15px;
+      background: linear-gradient(135deg, rgba(139,92,246,0.25), rgba(59,130,246,0.25));
+      border: 1px solid rgba(139,92,246,0.4); color: #ddd6fe;
+    }
+    .badge { font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700; padding: 4px 10px; border-radius: 999px; letter-spacing: 0.04em; }
+    .b-ok { background: rgba(52, 211, 153, 0.14); color: #6ee7b7; border: 1px solid rgba(52,211,153,0.35); }
+    .b-new { background: rgba(168, 85, 247, 0.2); color: #e9d5ff; border: 1px solid rgba(168,85,247,0.5); }
+
+    .card h3 { font-size: 17px; font-weight: 700; margin-bottom: 8px; letter-spacing: -0.02em; }
+    .card p { font-size: 13.5px; color: var(--muted); margin-bottom: 14px; }
+    .code-tag {
+      display: inline-block; font-family: 'JetBrains Mono', monospace; font-size: 11px;
+      padding: 4px 9px; border-radius: 8px;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+      color: #93c5fd; margin: 2px 4px 2px 0;
+    }
+
+    .arch-grid { display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 24px; align-items: stretch; }
+    .stack-layers { display: flex; flex-direction: column; gap: 12px; }
+    .layer {
+      padding: 18px 20px; border-radius: 18px; cursor: pointer;
+      background: var(--surface); border: 1px solid rgba(255,255,255,0.08);
+      display: flex; justify-content: space-between; align-items: center; transition: all .2s;
+    }
+    .layer:hover, .layer.active {
+      border-color: var(--violet-bright);
+      background: linear-gradient(135deg, rgba(139,92,246,0.18), rgba(59,130,246,0.12));
+      box-shadow: 0 0 28px rgba(139,92,246,0.2);
+    }
+    .layer-num { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--violet-bright); font-weight: 700; }
+    .layer-name { font-size: 16px; font-weight: 700; margin-top: 2px; }
+    .layer-sub { font-size: 12.5px; color: var(--muted); }
+
+    .arch-detail {
+      padding: 26px; border-radius: 22px; background: var(--surface-strong);
+      border: 1px solid var(--border); backdrop-filter: blur(20px);
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .arch-detail h3 { font-size: 22px; font-weight: 800; margin-bottom: 10px; }
+    .arch-detail p { color: var(--muted); font-size: 14px; margin-bottom: 18px; }
+    .reg-table { width: 100%; border-collapse: collapse; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+    .reg-table td { padding: 9px 10px; border-bottom: 1px solid rgba(255,255,255,0.07); }
+    .reg-table td:first-child { color: #c4b5fd; font-weight: 600; }
+    .reg-table td:last-child { color: #e2e8f0; text-align: right; }
+
+    .timeline { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
+    .p-card {
+      padding: 18px; border-radius: 18px; text-decoration: none; color: var(--text);
+      background: var(--surface); border: 1px solid rgba(255,255,255,0.08);
+      transition: all .22s; display: flex; flex-direction: column;
+    }
+    .p-card:hover { border-color: var(--cyan); transform: translateY(-4px); background: rgba(59,130,246,0.1); }
+    .p-num { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 800; color: var(--cyan); margin-bottom: 8px; }
+    .p-title { font-size: 14px; font-weight: 700; margin-bottom: 6px; line-height: 1.3; }
+    .p-desc { font-size: 12px; color: var(--muted); }
+
+    .term-card {
+      border-radius: 22px; overflow: hidden; background: rgba(8, 8, 16, 0.9);
+      border: 1px solid rgba(139,92,246,0.3); box-shadow: 0 24px 60px rgba(0,0,0,0.6);
+    }
+    .term-bar {
+      padding: 12px 18px; background: rgba(255,255,255,0.04);
+      border-bottom: 1px solid rgba(255,255,255,0.07);
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .dots { display: flex; gap: 7px; }
+    .dots span { width: 11px; height: 11px; border-radius: 50%; }
+    .term-body {
+      padding: 20px 22px; font-family: 'JetBrains Mono', monospace; font-size: 13px;
+      color: #e2e8f0; overflow-x: auto; line-height: 1.8;
+    }
+    .cmd-c { color: #64748b; }
+    .cmd-p { color: #a855f7; }
+
+    footer { border-top: 1px solid rgba(255,255,255,0.07); padding: 36px 0 54px; margin-top: 40px; color: var(--dim); font-size: 13px; }
+    .foot-inner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; }
+    footer a { color: #c4b5fd; text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+
+    @media (max-width: 980px) {
+      .hero { grid-template-columns: 1fr; padding-top: 42px; }
+      .bento { grid-template-columns: repeat(2, 1fr); }
+      .arch-grid { grid-template-columns: 1fr; }
+      .timeline { grid-template-columns: repeat(2, 1fr); }
+      .telemetry { grid-template-columns: repeat(2, 1fr); }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 600px) {
+      .bento, .timeline { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="bg-canvas"></canvas>
+  <div class="grid-overlay"></div>
+
+  <nav>
+    <div class="nav-inner">
+      <a class="brand" href="#">
+        <div class="brand-orb">L</div>
+        <div class="brand-text">Lucid<span>-iOS</span></div>
+      </a>
+      <div class="nav-links">
+        <a href="#subsystems">Subsystems</a>
+        <a href="#architecture">Silicon Stack</a>
+        <a href="#patches">Patches 0756–0760</a>
+        <a href="#quickstart">Build &amp; Boot</a>
+      </div>
+      <a class="nav-cta" href="https://github.com/NAANG360/lavender-ios16" target="_blank" rel="noopener">GitHub Repo &rarr;</a>
+    </div>
+  </nav>
+
+  <main class="wrap">
+    <section class="hero">
+      <div>
+        <div class="pill-row">
+          <span class="pill live"><span class="dot"></span> <span id="ci-pill">CI Run #20 Passing</span></span>
+          <span class="pill">XNU 8796 &bull; Darwin 22</span>
+          <span class="pill">SDM660 &bull; lavender</span>
+        </div>
+
+        <h1>
+          <span class="grad-text">Lucid-iOS</span><br />
+          iOS 16.7.16 on<br />Redmi Note 7.
+        </h1>
+
+        <p class="hero-sub">
+          A bare-metal kernel port of <strong>Apple XNU 8796</strong> and the <strong>iPhone X (D22AP) iOS 16.7.16</strong> userland running natively on Qualcomm Snapdragon 660 silicon &mdash; with <strong>Adreno 512 GPU</strong>, <strong>60 Hz MDP5 scanout</strong>, <strong>WCN3990 Wi-Fi &amp; Bluetooth</strong>, and <strong>IPA BAM-NDP LTE data</strong>.
+        </p>
+
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="https://github.com/NAANG360/lavender-ios16/actions" target="_blank" rel="noopener">View CI Builds &amp; Artifacts</a>
+          <a class="btn btn-glass" href="https://github.com/NAANG360/lavender-ios16/tree/main/xnu/patches" target="_blank" rel="noopener">Browse 350+ Kernel Patches</a>
+        </div>
+
+        <div class="telemetry">
+          <div class="stat-box"><div class="stat-val" id="stat-patches">0760</div><div class="stat-lbl">Latest Patch</div></div>
+          <div class="stat-box"><div class="stat-val">2.17 GB</div><div class="stat-lbl">Dual-Bank RAM</div></div>
+          <div class="stat-box"><div class="stat-val">60 Hz</div><div class="stat-lbl">MDP5 Scanout</div></div>
+          <div class="stat-box"><div class="stat-val" id="stat-sha">068a83f</div><div class="stat-lbl">Main HEAD</div></div>
+        </div>
+      </div>
+
+      <div class="phone-stage">
+        <div class="phone-tabs">
+          <button class="phone-tab active" data-view="home">iOS 16 Home</button>
+          <button class="phone-tab" data-view="console">XNU Serial Log</button>
+          <button class="phone-tab" data-view="hw">SDM660 Silicon</button>
+        </div>
+
+        <div class="phone-frame" id="phone">
+          <div class="phone-screen">
+            <div class="phone-wallpaper"></div>
+            <div class="waterdrop"></div>
+
+            <div class="ios-statusbar">
+              <span id="ios-mini-time">22:45</span>
+              <div class="status-icons"><span>LTE</span><span>WiFi</span><span>BT</span><span>98%</span></div>
+            </div>
+
+            <div class="screen-view active" id="view-home">
+              <div class="ios-clock">
+                <div class="date" id="ios-date">Tuesday, December 15</div>
+                <div class="time" id="ios-big-time">22:45</div>
+              </div>
+
+              <div class="glass-widget">
+                <div class="gw-head">
+                  <span class="gw-title">Lucid-iOS Kernel</span>
+                  <span class="gw-badge">XNU-8796 LIVE</span>
+                </div>
+                <div class="gw-grid">
+                  <div class="gw-kv"><div class="gw-k">GPU</div><div class="gw-v">FD512 GL</div></div>
+                  <div class="gw-kv"><div class="gw-k">Data</div><div class="gw-v">pdp_ip0 UP</div></div>
+                  <div class="gw-kv"><div class="gw-k">BT UART1</div><div class="gw-v">3.0 Mbps</div></div>
+                  <div class="gw-kv"><div class="gw-k">Wi-Fi</div><div class="gw-v">WCN3990</div></div>
+                </div>
+              </div>
+
+              <div class="app-grid">
+                <div class="app-item"><div class="app-icon" style="background:linear-gradient(135deg,#8b5cf6,#6366f1)">⚙</div><span class="app-name">Settings</span></div>
+                <div class="app-item"><div class="app-icon" style="background:linear-gradient(135deg,#3b82f6,#06b6d4)">⌘</div><span class="app-name">TermSSH</span></div>
+                <div class="app-item"><div class="app-icon" style="background:linear-gradient(135deg,#a855f7,#ec4899)">◈</div><span class="app-name">LucidGL</span></div>
+                <div class="app-item"><div class="app-icon" style="background:linear-gradient(135deg,#10b981,#059669)">◉</div><span class="app-name">NetDiag</span></div>
+              </div>
+
+              <div class="ios-dock">
+                <div class="dock-ic" style="background:linear-gradient(135deg,#22c55e,#16a34a)">☎</div>
+                <div class="dock-ic" style="background:linear-gradient(135deg,#3b82f6,#2563eb)">◎</div>
+                <div class="dock-ic" style="background:linear-gradient(135deg,#8b5cf6,#7c3aed)">⚡</div>
+                <div class="dock-ic" style="background:linear-gradient(135deg,#1e293b,#0f172a)">&gt;_</div>
+              </div>
+              <div class="home-bar"></div>
+            </div>
+
+            <div class="screen-view" id="view-console">
+              <div class="console-box" id="boot-log"></div>
+              <div class="console-ctrl">
+                <span style="font-family:'JetBrains Mono',monospace;font-size:10px;color:#94a3b8;">tty.lavender-uart</span>
+                <button class="mini-btn" id="replay-boot">Replay Boot</button>
+              </div>
+              <div class="home-bar"></div>
+            </div>
+
+            <div class="screen-view" id="view-hw">
+              <div class="glass-widget" style="margin-bottom:10px;">
+                <div class="gw-head"><span class="gw-title">Xiaomi lavender</span><span class="gw-badge">ARM64</span></div>
+                <div style="font-size:12px;color:#cbd5e1;">Qualcomm Snapdragon 660 (SDM660) running Darwin 22.6.0</div>
+              </div>
+              <div class="hw-list">
+                <div class="hw-row"><span class="l">SoC / Arch</span><span class="r">SDM660 Kryo 260</span></div>
+                <div class="hw-row"><span class="l">GPU Driver</span><span class="r">Adreno 512 / FD512</span></div>
+                <div class="hw-row"><span class="l">IPA Core</span><span class="r">0x01e00000</span></div>
+                <div class="hw-row"><span class="l">BT UART1</span><span class="r">0x0c1af000</span></div>
+                <div class="hw-row"><span class="l">TLMM GPIO</span><span class="r">0x03500000</span></div>
+                <div class="hw-row"><span class="l">SMEM v12</span><span class="r">0x86000000</span></div>
+                <div class="hw-row"><span class="l">Storage</span><span class="r">eMMC 50MHz ADMA2</span></div>
+              </div>
+              <div class="home-bar"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="subsystems">
+      <div class="sec-head">
+        <div class="sec-kicker">Hardware Bring-Up Matrix</div>
+        <h2 class="sec-title">Real Drivers. Bare-Metal Silicon.</h2>
+        <p class="sec-desc">Every register offset verified against Xiaomi <code style="color:#c4b5fd">lavender-q-oss</code> and brought up directly inside XNU 8796.</p>
+      </div>
+
+      <div class="filters">
+        <button class="f-btn active" data-filter="all">All Subsystems</button>
+        <button class="f-btn" data-filter="core">Core Kernel</button>
+        <button class="f-btn" data-filter="gfx">Graphics &amp; Display</button>
+        <button class="f-btn" data-filter="net">Cellular, Wi-Fi &amp; BT</button>
+        <button class="f-btn" data-filter="io">I/O &amp; Storage</button>
+      </div>
+
+      <div class="bento" id="bento-grid">
+        <article class="card" data-cat="core">
+          <div class="card-top"><div class="card-ic">XNU</div><span class="badge b-ok">BOOTING</span></div>
+          <h3>XNU 8796 / Darwin 22</h3>
+          <p>Native ARM64 Mach + BSD kernel (<code style="color:#c4b5fd">kernel.development.lavender</code>) booting iOS 16.7.16 D22AP userland to SpringBoard with 2.17 GB dual-bank RAM.</p>
+          <span class="code-tag">xnu-8796</span><span class="code-tag">ARM64_BOARD_CONFIG_LAVENDER</span>
+        </article>
+
+        <article class="card" data-cat="gfx">
+          <div class="card-top"><div class="card-ic">GPU</div><span class="badge b-ok">60 HZ</span></div>
+          <h3>Adreno 512 + MDP5 Scanout</h3>
+          <p>Hardware-accelerated OpenGL ES via <code style="color:#c4b5fd">LavenderGPU</code> + Mesa Freedreno <code style="color:#c4b5fd">FD512</code> (<code style="color:#c4b5fd">sweetgl.dylib</code>) paired with double-buffered 60 Hz SDM660 MDP5 scanout.</p>
+          <span class="code-tag">LavenderGPU</span><span class="code-tag">sweetgl.dylib</span>
+        </article>
+
+        <article class="card" data-cat="net">
+          <div class="card-top"><div class="card-ic">LTE</div><span class="badge b-new">0756–0760</span></div>
+          <h3>Cellular IPA BAM-NDP &amp; pdp_ip0</h3>
+          <p>Full QMI WDS/NAS/WDA LTE call activation, verified SDM660 IPA core &amp; BAM-NDP pipe registers, plus automatic kernel <code style="color:#c4b5fd">SIOCAIFADDR</code> + default route on <code style="color:#c4b5fd">pdp_ip0</code>.</p>
+          <span class="code-tag">0x01e00000</span><span class="code-tag">pdp_ip0</span>
+        </article>
+
+        <article class="card" data-cat="net">
+          <div class="card-top"><div class="card-ic">BT</div><span class="badge b-new">0758–0759</span></div>
+          <h3>WCN3990 Bluetooth 3 Mbps</h3>
+          <p>BLSP2 UART1 HCI H4 transport with GPLL0 48 MHz (3.0 Mbps) baud switch, EDL RAM/NVM TLV firmware loader (<code style="color:#c4b5fd">crbtfw21.tlv</code> / <code style="color:#c4b5fd">crnv21.bin</code>), and <code style="color:#c4b5fd">/dev/uart.bluetooth</code>.</p>
+          <span class="code-tag">0x0c1af000</span><span class="code-tag">/dev/bt.h4</span>
+        </article>
+
+        <article class="card" data-cat="net">
+          <div class="card-top"><div class="card-ic">WiFi</div><span class="badge b-ok">WORKING</span></div>
+          <h3>WCN3990 Wi-Fi (en0)</h3>
+          <p>QMI/GLINK/SMEM v12 modem-hosted WLAN bring-up over ANOC2 SMMU with <code style="color:#c4b5fd">Apple80211</code> bridge and RAM-cached TFTP firmware delivery.</p>
+          <span class="code-tag">en0</span><span class="code-tag">SMEM 0x86000000</span>
+        </article>
+
+        <article class="card" data-cat="io">
+          <div class="card-top"><div class="card-ic">IO</div><span class="badge b-ok">WORKING</span></div>
+          <h3>Touch, USB CDC-NCM &amp; eMMC</h3>
+          <p>Hardware QUP I2C touchscreen &amp; physical buttons, USB CDC-NCM networking (SSH + live UDP kernel log), and 50 MHz 8-bit ADMA2 eMMC hosting HFSX rootfs.</p>
+          <span class="code-tag">ADMA2 eMMC</span><span class="code-tag">CDC-NCM</span>
+        </article>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <div class="sec-head">
+        <div class="sec-kicker">Interactive System Map</div>
+        <h2 class="sec-title">From SpringBoard to SDM660 Registers</h2>
+        <p class="sec-desc">Click any layer in the Lucid-iOS stack to inspect how Apple's userland talks to Qualcomm silicon.</p>
+      </div>
+
+      <div class="arch-grid">
+        <div class="stack-layers" id="arch-layers">
+          <div class="layer active" data-layer="userland">
+            <div><div class="layer-num">LAYER 04</div><div class="layer-name">iOS 16.7.16 Userland (D22AP)</div><div class="layer-sub">SpringBoard, launchd, bluetoothd, wifid, CommCenter</div></div>
+            <span style="color:var(--violet-bright)">&rarr;</span>
+          </div>
+          <div class="layer" data-layer="shims">
+            <div><div class="layer-num">LAYER 03</div><div class="layer-name">Lucid Graphics &amp; HAL Shims</div><div class="layer-sub">sweetgl.dylib (Mesa Freedreno FD512) &bull; LavenderAudio HAL</div></div>
+            <span style="color:var(--violet-bright)">&rarr;</span>
+          </div>
+          <div class="layer" data-layer="xnu">
+            <div><div class="layer-num">LAYER 02</div><div class="layer-name">XNU 8796 Kernel + 350+ Patches</div><div class="layer-sub">bsd/dev/lavender_wlan.c, LavenderGPU, QUP I2C, ADMA2 eMMC</div></div>
+            <span style="color:var(--violet-bright)">&rarr;</span>
+          </div>
+          <div class="layer" data-layer="silicon">
+            <div><div class="layer-num">LAYER 01</div><div class="layer-name">Qualcomm SDM660 Hardware</div><div class="layer-sub">Kryo 260, Adreno 512, WCN3990, Hexagon QDSP6 Modem, IPA</div></div>
+            <span style="color:var(--violet-bright)">&rarr;</span>
+          </div>
+        </div>
+        <div class="arch-detail" id="arch-detail"></div>
+      </div>
+    </section>
+
+    <section id="patches">
+      <div class="sec-head">
+        <div class="sec-kicker">Recent Kernel Milestones</div>
+        <h2 class="sec-title">Patches 0756 &rarr; 0760</h2>
+        <p class="sec-desc">The latest five kernel patches merged on <code style="color:#c4b5fd">main</code> and verified green on CI Run #20.</p>
+      </div>
+
+      <div class="timeline">
+        <a class="p-card" href="https://github.com/NAANG360/lavender-ios16/blob/main/xnu/patches/0756-lavender-wds-lte-pdp-activation-and-poll.patch" target="_blank" rel="noopener">
+          <div class="p-num">PATCH 0756</div><div class="p-title">WDS LTE PDP Activation</div><div class="p-desc">Triggers QMI WDS start_network_interface and polls runtime IPv4/GW/DNS/MTU TLVs.</div>
+        </a>
+        <a class="p-card" href="https://github.com/NAANG360/lavender-ios16/blob/main/xnu/patches/0757-lavender-ipa-bam-ndp-data-plane.patch" target="_blank" rel="noopener">
+          <div class="p-num">PATCH 0757</div><div class="p-title">IPA BAM-NDP Data Plane</div><div class="p-desc">Aligns SDM660 IPA core base and BAM-NDP pipe registers for cellular raw-IP packets.</div>
+        </a>
+        <a class="p-card" href="https://github.com/NAANG360/lavender-ios16/blob/main/xnu/patches/0758-lavender-wcn3990-bluetooth-uart1-hci.patch" target="_blank" rel="noopener">
+          <div class="p-num">PATCH 0758</div><div class="p-title">WCN3990 BT UART1 HCI</div><div class="p-desc">Configures GCC BLSP2 UART1 clocks, TLMM GPIO 16–19, and exposes /dev/uart.bluetooth.</div>
+        </a>
+        <a class="p-card" href="https://github.com/NAANG360/lavender-ios16/blob/main/xnu/patches/0759-lavender-wcn3990-bt-fw-loader-and-3mbps.patch" target="_blank" rel="noopener">
+          <div class="p-num">PATCH 0759</div><div class="p-title">BT EDL FW &amp; 3 Mbps</div><div class="p-desc">Switches BLSP2 UART1 to 48 MHz (3.0 Mbps GPLL0) and streams crbtfw21.tlv + crnv21.bin.</div>
+        </a>
+        <a class="p-card" href="https://github.com/NAANG360/lavender-ios16/blob/main/xnu/patches/0760-lavender-pdp-ip0-ipv4-autoconfig.patch" target="_blank" rel="noopener">
+          <div class="p-num">PATCH 0760</div><div class="p-title">pdp_ip0 Auto-Config</div><div class="p-desc">Runs kernel SIOCAIFADDR + rtrequest(RTM_ADD) default route directly on pdp_ip0.</div>
+        </a>
+      </div>
+    </section>
+
+    <section id="quickstart">
+      <div class="sec-head">
+        <div class="sec-kicker">Developer Workflow</div>
+        <h2 class="sec-title">Clone, Inspect &amp; Verify</h2>
+        <p class="sec-desc">All kernel patches are built automatically via GitHub Actions with prebuilt <code style="color:#c4b5fd">ccache</code> and host validation tests.</p>
+      </div>
+
+      <div class="term-card">
+        <div class="term-bar">
+          <div class="dots">
+            <span style="background:#ef4444"></span>
+            <span style="background:#f59e0b"></span>
+            <span style="background:#22c55e"></span>
+          </div>
+          <button class="mini-btn" id="copy-cmd">Copy Commands</button>
+        </div>
+        <div class="term-body">
+<span class="cmd-c"># Clone Lucid-iOS (lavender-ios16)</span>
+<span class="cmd-p">$</span> git clone https://github.com/NAANG360/lavender-ios16.git
+<span class="cmd-p">$</span> cd lavender-ios16
+
+<span class="cmd-c"># Run host tests &amp; verify all 0001–0760 patch headers + driver mirrors</span>
+<span class="cmd-p">$</span> bash tests/run_tests.sh
+
+<span class="cmd-c"># Tail live UDP kernel logs over USB CDC-NCM after booting iosboot.img</span>
+<span class="cmd-p">$</span> nc -ul 4444 | grep -E "SWEET (CELL|BT)|LavenderGPU|pdp_ip0"
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <div class="foot-inner">
+      <div><strong style="color:#fff">Lucid-iOS</strong> &bull; Built by <a href="https://github.com/NAANG360" target="_blank" rel="noopener">NAANG360</a>. Non-commercial research port. No Apple binaries are distributed in this repository.</div>
+      <div>
+        <a href="https://github.com/NAANG360/lavender-ios16" target="_blank" rel="noopener">Source</a> &nbsp;&middot;&nbsp;
+        <a href="https://github.com/NAANG360/lavender-ios16/actions" target="_blank" rel="noopener">Actions CI</a> &nbsp;&middot;&nbsp;
+        <a href="https://github.com/NAANG360/lavender-ios16/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const canvas = document.getElementById('bg-canvas');
+    const ctx = canvas.getContext('2d');
+    let W, H, mx = 0.5, my = 0.3;
+    const resize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
+    window.addEventListener('resize', resize); resize();
+    window.addEventListener('mousemove', e => { mx = e.clientX / W; my = e.clientY / H; });
+
+    const orbs = [
+      { x: 0.2, y: 0.22, r: 340, c: 'rgba(139, 92, 246, 0.22)', vx: 0.00018, vy: 0.00012 },
+      { x: 0.82, y: 0.26, r: 320, c: 'rgba(59, 130, 246, 0.20)', vx: -0.00015, vy: 0.00016 },
+      { x: 0.52, y: 0.78, r: 360, c: 'rgba(168, 85, 247, 0.14)', vx: 0.00012, vy: -0.00014 }
+    ];
+    function drawBg() {
+      ctx.clearRect(0, 0, W, H);
+      for (const o of orbs) {
+        o.x += o.vx; o.y += o.vy;
+        if (o.x < 0.05 || o.x > 0.95) o.vx *= -1;
+        if (o.y < 0.05 || o.y > 0.95) o.vy *= -1;
+        const cx = (o.x + (mx - 0.5) * 0.05) * W;
+        const cy = (o.y + (my - 0.5) * 0.05) * H;
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, o.r);
+        g.addColorStop(0, o.c);
+        g.addColorStop(1, 'rgba(5,5,10,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+      }
+      requestAnimationFrame(drawBg);
+    }
+    drawBg();
+
+    function updateClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      document.getElementById('ios-mini-time').textContent = `${hh}:${mm}`;
+      document.getElementById('ios-big-time').textContent = `${hh}:${mm}`;
+      document.getElementById('ios-date').textContent = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    }
+    updateClock(); setInterval(updateClock, 15000);
+
+    const phone = document.getElementById('phone');
+    phone.addEventListener('mousemove', e => {
+      const r = phone.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - 0.5;
+      const y = (e.clientY - r.top) / r.height - 0.5;
+      phone.style.transform = `rotateY(${x * 16}deg) rotateX(${-y * 14}deg)`;
+    });
+    phone.addEventListener('mouseleave', () => { phone.style.transform = 'rotateY(0deg) rotateX(0deg)'; });
+
+    const bootLines = [
+      ['log-dim', '[0.000] Darwin Kernel Version 22.6.0: xnu-8796/DEVELOPMENT_ARM64_LAVENDER'],
+      ['log-blue', '[0.142] lavender: dual-bank RAM online = 2.17 GB (SDM660 Kryo 260)'],
+      ['log-ok',  '[0.418] MDP5: 1080x2340@60Hz hardware double-buffered scanout UP'],
+      ['log-ok',  '[0.790] LavenderGPU: Adreno 512 + Freedreno FD512 ring initialized'],
+      ['log-dim', '[1.105] eMMC: 50 MHz 8-bit ADMA2 mounted HFSX rootfs (ios16-root.simg)'],
+      ['log-blue', '[2.310] SWEET WLAN: SMEM v12 0x86000000 + GLINK/WCN3990 en0 attached'],
+      ['log-hi',  '[3.012] SWEET BT: WCN3990 EDL ver rsp len=16 soc=0x40010214'],
+      ['log-ok',  '[3.284] SWEET BT: downloaded crbtfw21.tlv (3.0 Mbps GPLL0 UART1)'],
+      ['log-ok',  '[3.490] SWEET BT: *** WCN3990 BLSP2_UART1 UP (alive=1 baud3m=1 fw=1 nvm=1) ***'],
+      ['log-hi',  '[4.115] SWEET CELL: *** WDS LTE data call UP handle=0x87410001 ***'],
+      ['log-ok',  '[4.208] SWEET CELL: *** pdp_ip0 AUTO-CONFIG SIOCAIFADDR=0 RTADD=0 ***'],
+      ['log-ok',  '[5.640] SpringBoard[112]: iOS 16.7.16 Home Screen ready.']
+    ];
+    let bootTimer = null;
+    function playBootLog() {
+      const box = document.getElementById('boot-log');
+      box.innerHTML = '';
+      if (bootTimer) clearInterval(bootTimer);
+      let idx = 0;
+      bootTimer = setInterval(() => {
+        if (idx >= bootLines.length) { clearInterval(bootTimer); return; }
+        const [cls, txt] = bootLines[idx++];
+        const div = document.createElement('div');
+        div.className = cls;
+        div.textContent = txt;
+        box.appendChild(div);
+        box.scrollTop = box.scrollHeight;
+      }, 220);
+    }
+    document.getElementById('replay-boot').addEventListener('click', playBootLog);
+
+    document.querySelectorAll('.phone-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.phone-tab').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.screen-view').forEach(v => v.classList.remove('active'));
+        btn.classList.add('active');
+        const target = btn.dataset.view;
+        document.getElementById(`view-${target}`).classList.add('active');
+        if (target === 'console') playBootLog();
+      });
+    });
+
+    document.querySelectorAll('.f-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.f-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const f = btn.dataset.filter;
+        document.querySelectorAll('#bento-grid .card').forEach(c => {
+          c.style.display = (f === 'all' || c.dataset.cat === f) ? '' : 'none';
+        });
+      });
+    });
+
+    const archData = {
+      userland: {
+        title: 'iOS 16.7.16 Userland (D22AP)',
+        desc: 'Unmodified Apple iPhone X userland binaries running over Lucid-iOS kernel nodes. Networking, Bluetooth, and UI services attach directly to BSD interfaces and devfs nodes.',
+        rows: [
+          ['Root Filesystem', 'HFSX (ios16-root.simg)'],
+          ['Cellular Netif', 'pdp_ip0 (auto IPv4 + route)'],
+          ['Wi-Fi Interface', 'en0 (Apple80211 bridge)'],
+          ['Bluetooth Nodes', '/dev/uart.bluetooth, /dev/bt.h4'],
+          ['Baseband IPC', '/dev/dlci.spi-baseband.{0,extra_0}']
+        ]
+      },
+      shims: {
+        title: 'Lucid Graphics & HAL Shims',
+        desc: 'Bridges iOS CoreAnimation / OpenGL ES and CoreAudio expectations to Qualcomm Adreno 512 and PM660L hardware.',
+        rows: [
+          ['GPU Shim', 'sweetgl.dylib (Mesa Freedreno FD512)'],
+          ['Kernel GPU', 'LavenderGPU IOKit driver'],
+          ['Audio Plug-in', 'LavenderAudio.driver HAL'],
+          ['Scanout Engine', 'SDM660 MDP5 double-buffered 60 Hz'],
+          ['USB Transport', 'CDC-NCM (SSH + UDP log stream)']
+        ]
+      },
+      xnu: {
+        title: 'XNU 8796 Kernel + 350+ Patches',
+        desc: 'Custom patch stack (0001–0760) bringing Qualcomm SDM660 platform drivers directly into Darwin 22 with deterministic host-test mirror validation.',
+        rows: [
+          ['Kernel Target', 'kernel.development.lavender'],
+          ['WLAN / Cell / BT', 'bsd/dev/lavender_wlan.c'],
+          ['Modem Loader', 'lavender_modem.c (FAT + PIL)'],
+          ['Memory Config', '2.17 GB dual-bank RAM'],
+          ['CI Pipeline', 'GitHub Actions + prebuilt ccache']
+        ]
+      },
+      silicon: {
+        title: 'Qualcomm SDM660 Bare-Metal Silicon',
+        desc: 'All MMIO addresses, GCC clock dividers, and TLMM pinmux offsets verified against MiCode lavender-q-oss kernel sources.',
+        rows: [
+          ['IPA Core Base', '0x01e00000 (BAM-NDP pipes)'],
+          ['BLSP2 UART1 (BT)', '0x0c1af000 (48 MHz GPLL0 / 3 Mbps)'],
+          ['TLMM Center GPIO', '0x03500000 (GPIO 16–19 func=1)'],
+          ['ANOC2 SMMU', '0x016c0000 (SIDs 0x1a00/0x1a01)'],
+          ['SMEM v12 Table', '0x86000000 (APPS <-> MODEM)']
+        ]
+      }
+    };
+    function renderArch(key) {
+      const d = archData[key];
+      document.getElementById('arch-detail').innerHTML = `
+        <div>
+          <div class="sec-kicker" style="margin-bottom:6px">Layer Inspector</div>
+          <h3>${d.title}</h3>
+          <p>${d.desc}</p>
+        </div>
+        <table class="reg-table">
+          ${d.rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join('')}
+        </table>
+      `;
+    }
+    renderArch('userland');
+    document.querySelectorAll('#arch-layers .layer').forEach(el => {
+      el.addEventListener('click', () => {
+        document.querySelectorAll('#arch-layers .layer').forEach(l => l.classList.remove('active'));
+        el.classList.add('active');
+        renderArch(el.dataset.layer);
+      });
+    });
+
+    document.getElementById('copy-cmd').addEventListener('click', async () => {
+      const txt = [
+        'git clone https://github.com/NAANG360/lavender-ios16.git',
+        'cd lavender-ios16',
+        'bash tests/run_tests.sh',
+        'nc -ul 4444 | grep -E "SWEET (CELL|BT)|LavenderGPU|pdp_ip0"'
+      ].join('\n');
+      try {
+        await navigator.clipboard.writeText(txt);
+        const btn = document.getElementById('copy-cmd');
+        btn.textContent = 'Copied!';
+        setTimeout(() => btn.textContent = 'Copy Commands', 1800);
+      } catch (_) {}
+    });
+
+    fetch('https://api.github.com/repos/NAANG360/lavender-ios16/commits/main')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d && d.sha) document.getElementById('stat-sha').textContent = d.sha.slice(0, 7); })
+      .catch(() => {});
+  </script>
+</body>
+</html>
