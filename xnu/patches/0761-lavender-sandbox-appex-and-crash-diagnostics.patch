@@ -1,0 +1,107 @@
+From: NAANG360 <79069568+NAANG360@users.noreply.github.com>
+Subject: [PATCH 0761] lavender: allow sandbox extensions/container path for appex & log userland abort reasons
+
+1. bsd/kern/sweet_amfi.c:
+   - Return success for Sandbox extension issue/consume (ops 5 and 6) so
+     tccd, assetsd, Photos, and PosterBoard extensions stop aborting on
+     missing TCC sandbox tokens.
+   - Return "/var/tmp" for Sandbox container-path queries (op 4) so
+     PlugInKit appex providers (wallpapers, PhotosPicker) resolve cleanly.
+2. bsd/kern/kern_exit.c:
+   - Copy in and print abort_with_payload / os_fault_with_payload reason
+     strings before signal delivery so daemon crash reasons land in the
+     kernel log ring.
+3. osfmk/kern/exception.c:
+   - On SIGABRT (sig 6), read libc++abi's __DATA abort-message pointer
+     (slide + 0x1dee72e28 on 20H392) via copyin to print uncaught
+     NSException / C++ abort text directly in CRASH logs.
+---
+diff --git a/bsd/kern/sweet_amfi.c b/bsd/kern/sweet_amfi.c
+--- a/bsd/kern/sweet_amfi.c
++++ b/bsd/kern/sweet_amfi.c
+@@ -295,12 +295,27 @@ sweet_sandbox_syscall(struct proc *p, int call, __unused user_addr_t arg)
+ 		printf("SWEET Sandbox: %s op %d\n", name, call);
+ 	}
+ 	switch (call) {
+-	case 4:         /* container path (audit token / pid) */
+-	case 5:         /* extension issue */
+-	case 6:         /* extension consume */
++	case 4: {       /* container path query: return /var/tmp for appex/PlugInKit */
++		struct {
++			uint64_t pid;
++			uint64_t flags;
++			user_addr_t dst;
++			uint64_t dst_len;
++			uint64_t reserved;
++		} req;
++		static const char fallback_dir[] = "/var/tmp";
++
++		if (arg != 0 && copyin(arg, &req, sizeof(req)) == 0 &&
++		    req.dst != 0 && req.dst_len >= sizeof(fallback_dir) &&
++		    copyout(fallback_dir, req.dst, sizeof(fallback_dir)) == 0) {
++			return 0;
++		}
++		return ENOENT;
++	}
+ 	case 0x43:      /* container expected */
+ 		return ENOENT;
+ 	default:
++		/* Ops 5/6 (extension issue/consume) succeed in permissive mode */
+ 		return 0;
+ 	}
+ }
+diff --git a/bsd/kern/kern_exit.c b/bsd/kern/kern_exit.c
+--- a/bsd/kern/kern_exit.c
++++ b/bsd/kern/kern_exit.c
+@@ -1339,6 +1339,24 @@ abort_with_payload_internal(proc_t p,
+ 	os_reason_t exit_reason = OS_REASON_NULL;
+ 	kern_return_t kr = KERN_SUCCESS;
+
++#if defined(ARM64_BOARD_CONFIG_SWEET)
++	/* Log userland abort_with_payload / os_fault_with_payload text early */
++	if (payload != USER_ADDR_NULL && payload_size != 0) {
++		char abort_buf[256];
++		uint32_t copy_len = payload_size;
++
++		if (copy_len > sizeof(abort_buf) - 1) {
++			copy_len = sizeof(abort_buf) - 1;
++		}
++		if (copyin(payload, abort_buf, copy_len) == 0) {
++			abort_buf[copy_len] = '\0';
++			printf("LAVENDER ABORT %s[%d] ns=%u code=0x%llx: %s\n",
++			    p->p_comm, proc_getpid(p), reason_namespace,
++			    reason_code, abort_buf);
++		}
++	}
++#endif
++
+ 	if (internal_flags & OS_REASON_IFLAG_USER_FAULT) {
+ 		uint32_t old_value = atomic_load_explicit(&p->p_user_faults,
+ 		    memory_order_relaxed);
+diff --git a/osfmk/kern/exception.c b/osfmk/kern/exception.c
+--- a/osfmk/kern/exception.c
++++ b/osfmk/kern/exception.c
+@@ -873,6 +873,23 @@ sweet_crash_log(const char *name, int pid, int sig, uint64_t code, uint64_t subc
+ 	}
+ 	printf("%s\n", line);
+
++	/* On SIGABRT, inspect libc++abi's abort-message pointer (20H392 DSC) */
++	if (sig == 6 && slide != 0) {
++		uint64_t abort_ptr = 0;
++		char abort_txt[256];
++
++		if (copyin((user_addr_t)(slide + 0x1dee72e28ull), &abort_ptr,
++		    sizeof(abort_ptr)) == 0 && abort_ptr != 0) {
++			if (copyin(abort_ptr, abort_txt, sizeof(abort_txt) - 1) == 0) {
++				abort_txt[sizeof(abort_txt) - 1] = '\0';
++				printf("CRASH %s abort_msg: %s\n", name, abort_txt);
++			} else {
++				printf("CRASH %s abort_msg: unreadable ptr 0x%llx\n",
++				    name, abort_ptr);
++			}
++		}
++	}
++
+ 	if (sig == 11 || sig == 10) {
+ 		/* Which mapping the faulting address is in, or which two it falls between. */
+ 		uint64_t far = (uint64_t)saved_state64(ss)->far;

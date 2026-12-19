@@ -1,0 +1,37 @@
+From: NAANG360 <79069568+NAANG360@users.noreply.github.com>
+Subject: [PATCH 0762] lavender: allow cacheable write-back GPU buffers via pad bit 0
+
+Honor request->pad bit 0 in LavenderGPUUserClient::bufferNew() to allocate
+a standalone cacheable (write-back) physically-contiguous buffer outside
+the Write-Combine pool, avoiding slow WC readbacks for CPU-read GPU buffers.
+---
+diff --git a/iokit/Kernel/arm/LavenderGPU.cpp b/iokit/Kernel/arm/LavenderGPU.cpp
+--- a/iokit/Kernel/arm/LavenderGPU.cpp
++++ b/iokit/Kernel/arm/LavenderGPU.cpp
+@@ -418,7 +418,7 @@ LavenderGPUUserClient::bufferNew(struct lav_buf_new * request)
+ 	if (request->size == 0 || size > LAV_BUFFER_MAX) {
+ 		return kIOReturnBadArgument;
+ 	}
+-	if (gPool != NULL) {
++	if (gPool != NULL && !(request->pad & 1)) {
+ 		int64_t first;
+
+ 		npages = (uint32_t)(size / LAV_POOL_PAGE);
+@@ -442,7 +442,7 @@ LavenderGPUUserClient::bufferNew(struct lav_buf_new * request)
+ 			npages = 0;
+ 		}
+ 	}
+-	if (memory == NULL && (gPool == NULL || size < (256ull << 10))) {
++	if (memory == NULL && (gPool == NULL || size < (256ull << 10) || (request->pad & 1))) {
+ 		npages = 0;
+ 		/*
+ 		 * 0726: Only fall back to live contiguous allocation when no pool exists
+@@ -450,7 +450,7 @@ LavenderGPUUserClient::bufferNew(struct lav_buf_new * request)
+ 		 * after boot never succeed and stall for ~100 ms scanning 158k pages.
+ 		 */
+ 		memory = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(kernel_task,
+-		    kIODirectionInOut | kIOMemoryPhysicallyContiguous | kIOMapWriteCombineCache,
++		    kIODirectionInOut | kIOMemoryPhysicallyContiguous | ((request->pad & 1) ? 0 : kIOMapWriteCombineCache),
+ 		    size, 0x00000000FFFFF000ULL);
+ 	}
+ 	if (memory == NULL) {
