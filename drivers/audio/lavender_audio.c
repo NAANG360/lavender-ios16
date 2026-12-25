@@ -332,6 +332,7 @@ struct smp2p_entry {
 #define AFE_CLK_PRI_MI2S_IBIT          0x00000100u
 #define AFE_PORT_PRI_MI2S_RX           0x1000u
 #define AFE_CLK_INT0_MI2S_IBIT         0x0000010fu
+#define AFE_PARAM_ID_LPASS_CORE_SHARED_CLOCK 0x0001028Cu
 #define AFE_PORT_INT0_MI2S_RX          0x102eu
 #define AFE_CLK_INT3_MI2S_IBIT         0x00000112u
 #define AFE_PORT_INT3_MI2S_TX          0x1035u
@@ -2910,6 +2911,34 @@ audio_afe_port(void)
 		}
 		printf("SWEET AUDIO: AFE INT0_MI2S_RX dig_cdc_clk + INT_MCLK_0 (attr=1) sent\n");
 		/*
+		 * 0529: stock afe_enable_lpass_core_shared_clock unlocks the LPASS core
+		 * clock needed by the digital codec / SWR master before AP MMIO access.
+		 */
+		{
+			struct {
+				uint16_t port_id, payload_size;
+				uint32_t mem[3];
+				uint32_t module, param;
+				uint16_t size, reserved;
+				uint32_t minor, enable;
+			} __attribute__((packed)) sc;
+			memset(&sc, 0, sizeof(sc));
+			sc.port_id = AFE_PORT_INT0_MI2S_RX;
+			sc.payload_size = 12 + 8;
+			sc.module = AFE_MODULE_AUDIO_DEV_INTERFACE;
+			sc.param = AFE_PARAM_ID_LPASS_CORE_SHARED_CLOCK;
+			sc.size = 8;
+			sc.minor = 1;
+			sc.enable = 1;
+			(void)glink_send_apr_pkt(APR_SVC_AFE, 1, 0, AFE_PORT_CMD_SET_PARAM_V2,
+			    &sc, sizeof(sc), 50);
+			for (ms = 0; ms < 200; ms += 10) {
+				while (glink_rx_one()) {}
+				audio_wait(10);
+			}
+			printf("SWEET AUDIO: LPASS core shared clock (0x1028c) sent\n");
+		}
+		/*
 		 * 0747: 1:1 LineageOS 20 sdm660-lpi.dtsi + pinctrl-lpi.c:
 		 * Activate cdc_pdm_gpios_active (gpio18,19,21,23,25: func1, 8mA, output-high)
 		 * and cdc_pdm_2_gpios_active (gpio20: func1, 8mA) at LPI TLMM 0x15070000.
@@ -2939,10 +2968,11 @@ audio_afe_port(void)
 			uint8_t pre_i2s = audio_rd8(codec, 0x00c);
 			printf("SWEET AUDIO: LPASS digital codec pre-read: top=%02x i2s=%02x\n",
 			    pre_top, pre_i2s);
+			audio_wr8(codec, 0x01c, 0x04); /* 0532: CLK_OTHR_CTL: CDC_CONN */
 			audio_wr8(codec, 0x028, 0x03); /* CLK_PDM_CTL: PDM_EN | PDM_CLK_SEL_FB */
-			audio_wr8(codec, 0x0a4, 0x01); /* TOP_CTL: 9.6 MHz digital MCLK */
 			audio_wr8(codec, 0x024, 0x01); /* CLK_MCLK_CTL: MCLK_EN */
-			audio_wr8(codec, 0x00c, 0x23); /* CLK_RX_I2S_CTL: 16-bit | 48 kHz */
+			audio_wr8(codec, 0x00c, 0x33); /* 0532: CLK_RX_I2S_CTL: 48k, 16-bit, RX I2S clk on */
+			audio_wr8(codec, 0x0a4, 0x00); /* 0532: TOP_CTL: native MCLK */
 			audio_wr8(codec, 0x050, 0x60); /* RX1_B5_CTL: 48 kHz interpolator rate */
 			audio_wr8(codec, 0x070, 0x60); /* RX2_B5_CTL: 48 kHz interpolator rate */
 			audio_wr8(codec, 0x198, 0x03); /* CONN_RX3_B1_CTL: RX3 MIX1 INP1 = RX1 */

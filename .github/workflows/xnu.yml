@@ -149,7 +149,7 @@ jobs:
     needs: host-tests
     # macos-14 still ships Xcode 15.x: its iig matches the xnu-8796 IORPC ABI
     # (Xcode 16's iig emits IORPC.kernelContent, which this xnu lacks)
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
@@ -223,16 +223,19 @@ jobs:
           # jq, cmake, ninja are already preinstalled; install ccache (and gum) from prebuilt releases.
           export HOMEBREW_NO_AUTO_UPDATE=1
           export HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1
+          BREW_PREFIX="$(brew --prefix)"
+          echo "$BREW_PREFIX/bin" >> "$GITHUB_PATH"
+          sudo mkdir -p /usr/local/bin
           for pkg in jq cmake ninja; do
             command -v "$pkg" >/dev/null 2>&1 || brew install "$pkg"
           done
-          if [ ! -x /usr/local/bin/bash ]; then
+          if [ ! -x "$BREW_PREFIX/bin/bash" ]; then
             brew install bash
           fi
           # Prebuilt gum binary (avoids compiling Go + gum from source on Intel macOS)
           if ! command -v gum >/dev/null 2>&1; then
-            curl -fsSL "https://github.com/charmbracelet/gum/releases/download/v2.0.2/gum_2.0.2_Darwin_x86_64.tar.gz" | tar -xz -C /tmp
-            sudo install -m 0755 /tmp/gum_*_Darwin_x86_64/gum /usr/local/bin/gum
+            curl -fsSL "https://github.com/charmbracelet/gum/releases/download/v2.0.2/gum_2.0.2_Darwin_arm64.tar.gz" | tar -xz -C /tmp
+            sudo install -m 0755 /tmp/gum_*_Darwin_arm64/gum /usr/local/bin/gum
           fi
           # Prebuilt universal macOS ccache binary (takes ~3s instead of 90+ min LLVM source build)
           curl -fsSL "https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz" | tar -xz -C /tmp
@@ -259,9 +262,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ github.workspace }}/.ccache
-          key: ccache-${{ env.MACHINE_CONFIG }}-${{ env.KERNEL_CONFIG }}-${{ hashFiles('xnu/patches/**', '.github/workflows/xnu.yml') }}
+          key: ccache-${{ runner.arch }}-${{ env.MACHINE_CONFIG }}-${{ env.KERNEL_CONFIG }}-${{ hashFiles('xnu/patches/**', '.github/workflows/xnu.yml') }}
           restore-keys: |
-            ccache-${{ env.MACHINE_CONFIG }}-${{ env.KERNEL_CONFIG }}-
+            ccache-${{ runner.arch }}-${{ env.MACHINE_CONFIG }}-${{ env.KERNEL_CONFIG }}-
 
       - name: Build
         working-directory: dxb
