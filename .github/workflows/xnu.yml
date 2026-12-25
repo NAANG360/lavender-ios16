@@ -235,15 +235,15 @@ jobs:
           # Prebuilt gum binary (avoids compiling Go + gum from source on Intel macOS)
           if ! command -v gum >/dev/null 2>&1; then
             curl -fsSL "https://github.com/charmbracelet/gum/releases/download/v2.0.2/gum_2.0.2_Darwin_arm64.tar.gz" | tar -xz -C /tmp
-            sudo install -m 0755 /tmp/gum_*_Darwin_arm64/gum /usr/local/bin/gum
+            sudo install -m 0755 /tmp/gum_*_Darwin_arm64/gum "$BREW_PREFIX/bin/gum"
           fi
           # Prebuilt universal macOS ccache binary (takes ~3s instead of 90+ min LLVM source build)
           curl -fsSL "https://github.com/ccache/ccache/releases/download/v4.14.4/ccache-4.14.4-darwin.tar.gz" | tar -xz -C /tmp
-          sudo install -m 0755 /tmp/ccache-4.14.4-darwin/ccache /usr/local/bin/ccache
+          sudo install -m 0755 /tmp/ccache-4.14.4-darwin/ccache "$BREW_PREFIX/bin/ccache"
           ccache --version
           # build.sh only checks that xcodes exists (Xcode is preinstalled); no bottle on macOS 14
-          printf '#!/bin/sh\nexit 0\n' | sudo tee /usr/local/bin/xcodes >/dev/null
-          sudo chmod +x /usr/local/bin/xcodes
+          printf '#!/bin/sh\nexit 0\n' | sudo tee "$BREW_PREFIX/bin/xcodes" >/dev/null
+          sudo chmod +x "$BREW_PREFIX/bin/xcodes"
           sw_vers
           ls -d /Applications/Xcode*.app
           XC=$(ls -d /Applications/Xcode_*.app | sort -V | head -1)
@@ -252,8 +252,10 @@ jobs:
           xcodebuild -version
           xcrun --find iig
           mkdir -p "$CCACHE_WRAP"
+          CCACHE_BIN="$(command -v ccache)"
+          test -x "$CCACHE_BIN"
           for t in clang clang++; do
-            printf '#!/bin/sh\nexec ccache %s "$@"\n' "$(xcrun -find $t)" > "$CCACHE_WRAP/$t"
+            printf '#!/bin/sh\nexec %s %s "$@"\n' "$CCACHE_BIN" "$(xcrun -find $t)" > "$CCACHE_WRAP/$t"
             chmod +x "$CCACHE_WRAP/$t"
           done
           cat "$CCACHE_WRAP/clang"
