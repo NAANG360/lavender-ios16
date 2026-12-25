@@ -64,7 +64,7 @@ diff --git a/osfmk/arm64/sweet_early.c b/osfmk/arm64/sweet_early.c
 @@ -122,6 +122,56 @@ sweet_early_hex64(uint64_t val)
  }
  #endif
-
+ 
 +extern void santoni_log_append(const char *c, int size);   /* bsd/dev/santoni_sdhci.c */
 +extern void santoni_log_panic_flush(void);
 +

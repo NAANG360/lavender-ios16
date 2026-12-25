@@ -18,7 +18,7 @@ diff --git a/bsd/dev/lavender_audio.c b/bsd/dev/lavender_audio.c
  #define AFE_PORT_INT0_MI2S_RX          0x102eu
  #define AFE_CLK_INT3_MI2S_IBIT         0x00000112u
  #define AFE_PORT_INT3_MI2S_TX          0x1035u
-@@ -2627,6 +2628,28 @@
+@@ -2627,6 +2628,34 @@
  			audio_wait(10);
  		}
  		printf("SWEET AUDIO: AFE INT0_MI2S_RX dig_cdc_clk + INT_MCLK_0 (attr=1) sent\n");
